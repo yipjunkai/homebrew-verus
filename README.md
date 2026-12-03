@@ -50,7 +50,7 @@ via wrapper scripts.
 | Platform              | Asset                         | Supported                              |
 | --------------------- | ----------------------------- | -------------------------------------- |
 | macOS (Apple Silicon) | `verus-<ver>-arm64-macos.zip` | ✅                                     |
-| macOS (Intel)         | `verus-<ver>-x86-macos.zip`   | ✅                                     |
+| macOS (Intel)         | `verus-<ver>-x86-macos.zip`   | ✅ best-effort CI                      |
 | Linux (x86_64)        | `verus-<ver>-x86-linux.zip`   | ✅                                     |
 | Linux (arm64)         | (none)                        | ❌ upstream ships no arm64-linux build |
 | Windows               | `verus-<ver>-x86-win.zip`     | ❌ Homebrew is macOS/Linux only        |
@@ -89,7 +89,7 @@ homebrew-verus/
 ├── Formula/verus.rb             # the formula: GENERATED output, never hand-edited
 ├── scripts/generate-formula.sh  # the one place formula logic lives; re-run to regenerate
 ├── .github/workflows/
-│   ├── tests.yml                # install + test + strict audit (arm64 + Intel macOS, x86_64 Linux)
+│   ├── tests.yml                # required Apple Silicon macOS + Linux; periodic Intel macOS
 │   └── bump-formula.yml         # fallback: daily check for a new stable release, opens a bump PR
 └── docs/
     ├── UPSTREAM_PROPOSAL.md       # the pitch for upstream to own the publish step
@@ -125,9 +125,10 @@ Two ways to keep it current, preferred first:
    upstream declines to own step 1.
 
 The committed formula is generator output. CI
-([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs a real install, test, and
-audit across arm64 macOS, Intel macOS, and x86_64 Linux on every push and PR, and currently
-passes on all three.
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) requires a real install, test,
+and audit on Apple Silicon macOS and x86_64 Linux for every push and PR. Intel macOS runs
+weekly and on manual dispatch, outside the required check. Homebrew no longer publishes new
+Intel bottles, so dependencies may take hours to build from source.
 
 ## 📄 License
 

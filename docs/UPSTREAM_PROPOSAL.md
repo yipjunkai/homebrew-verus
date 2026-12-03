@@ -56,7 +56,7 @@ guess wrong if the release assets change.
 - Tested on arm64 macOS with Homebrew 5.1.14 using `brew style`,
   `brew audit --strict --online`, `brew install`, `brew test`, `brew upgrade`, and
   `brew uninstall`.
-- CI covers arm64 macOS, Intel macOS, and x86_64 Linux.
+- PR checks cover arm64 macOS and x86_64 Linux; Intel macOS runs weekly and on demand.
 - The formula does not hard-code Verus's rustup toolchain. On first run, `verus` already prints
   the exact `rustup install` command it needs, and the formula caveats point users there.
 
