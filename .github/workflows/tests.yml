@@ -27,6 +27,12 @@ jobs:
         with:
           path: tap
 
+      - name: Test bump branch updates
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          bash tap/tests/update-bump-branch.sh
+          bash tap/tests/bump-pr-dedup.sh
+
       - name: Set up Homebrew
         # Pinned to a commit SHA, not @master: an unpinned ref is a moving target that can
         # change between runs of an unchanged formula and is the classic supply-chain vector.

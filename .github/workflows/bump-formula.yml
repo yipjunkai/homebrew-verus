@@ -26,6 +26,10 @@ on:
     - cron: "17 8 * * *" # daily, 08:17 UTC
   workflow_dispatch:
 
+concurrency:
+  group: bump-formula
+  cancel-in-progress: false
+
 # Governs only the default GITHUB_TOKEN, used here just for public reads in the rel/gen steps.
 # All writes (push, PR create, auto-merge) use the App token, whose scope comes from the App
 # installation, not from this block.
@@ -51,6 +55,7 @@ jobs:
           # Persist the App token as the checkout credential so the later `git push` is
           # attributed to the App: that authorship is what makes the PR trigger tests.yml.
           token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
 
       - name: Resolve latest stable Verus release
         id: rel
@@ -86,7 +91,7 @@ jobs:
             exit 0
           fi
           echo "Bumping ${cur:-<none>} -> ${NEW}"
-          bash scripts/generate-formula.sh "$TAG" > Formula/verus.rb
+          bash scripts/generate-formula.sh "$TAG" > "$RUNNER_TEMP/verus-formula.rb"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Open bump PR
@@ -97,8 +102,20 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ steps.rel.outputs.version }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           branch="bump-${VERSION}"
+          existing="$(gh pr list --head "$branch" --base "$BASE_BRANCH" --state all --limit 100 \
+            --json number,state \
+            --jq 'sort_by(.number) | reverse | (map(select(.state == "OPEN")) + map(select(.state != "OPEN"))) | .[0] | if . then "\(.number) \(.state)" else empty end')"
+          pr=""
+          if [ -n "$existing" ]; then
+            read -r pr state <<< "$existing"
+            if [ "$state" != "OPEN" ]; then
+              echo "PR #${pr} for ${branch} is ${state}; leaving it unchanged."
+              exit 0
+            fi
+          fi
           # Attribute the commit to the App's own bot identity, derived from the token (no
           # hardcoded name): "<app-slug>[bot]" with the matching noreply address built from
           # the bot account's numeric id. Works regardless of what the App is named, so it
@@ -107,24 +124,14 @@ jobs:
           bot_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
           git config user.name "${APP_SLUG}[bot]"
           git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
-          git switch -C "$branch"
-          # The gen step only sets changed=true after the formula content actually moved, so a
-          # commit normally has something to record. Guard anyway: if a re-trigger lands on an
-          # identical tree, `commit` would exit non-zero and (under set -e) fail the job for a
-          # no-op, so treat "nothing to commit" as success and stop. Matches the guard in
-          # docs/upstream-publish-step.yml.
-          git commit -am "verus ${VERSION}" || { echo "Formula unchanged; nothing to push."; exit 0; }
-          # Idempotent if re-triggered while a same-version PR is already open: refresh the
-          # branch and only open a PR when one is not already present for this head.
-          git push -u origin "$branch" --force-with-lease
-          pr="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')"
+          bash scripts/update-bump-branch.sh "$VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/verus-formula.rb"
           if [ -z "$pr" ]; then
             pr="$(gh pr create --fill \
               --title "verus ${VERSION}" \
               --body "Automated bump to [verus ${VERSION}](https://github.com/verus-lang/verus/releases/tag/release/${VERSION})." \
               | grep -oE '[0-9]+$')"
           else
-            echo "A PR for ${branch} is already open (#${pr}); refreshed the branch."
+            echo "A PR for ${branch} is already open (#${pr})."
           fi
           # Hands-off path: queue the PR to merge once tests.yml's `ci-passed` check goes green.
           # Best-effort: if the repo's "Allow auto-merge" setting is off, this is a no-op and
