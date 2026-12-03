@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15-intel, ubuntu-latest] # arm64 macOS, Intel macOS, x86_64 Linux
+        os: [macos-15, macos-15-intel, ubuntu-latest] # arm64 macOS, Intel macOS, x86_64 Linux
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out tap
@@ -41,6 +41,7 @@ jobs:
           dest="$(brew --repository)/Library/Taps/${owner}/homebrew-verus"
           mkdir -p "$(dirname "$dest")"
           ln -s "${GITHUB_WORKSPACE}/tap" "$dest"
+          brew trust --formula "${owner}/verus/verus"
           echo "name=${owner}/verus/verus" >> "$GITHUB_OUTPUT"
 
       - name: Style + strict online audit
@@ -61,7 +62,7 @@ jobs:
 
   ci-passed:
     # One stable check for branch protection to require, instead of naming each matrix leg
-    # (test (macos-14), test (macos-15-intel), ...); those names change whenever the matrix is
+    # (test (macos-15), test (macos-15-intel), ...); those names change whenever the matrix is
     # edited, silently dropping the required check. This job needs the whole matrix and, via
     # `if: always()`, runs even when a leg fails so it can turn that into a single red/green.
     name: ci-passed
