@@ -1,15 +1,15 @@
 name: tests
 
-# Validates the formula the same way it was validated by hand: style, an online
-# strict audit, and a real install + test + uninstall on every platform the formula
-# targets: arm64 macOS, Intel macOS, and x86_64 Linux. The test runs without the
-# Verus rustup toolchain (the launcher self-reports it), so CI stays fast and green.
+# Validates the formula with style, online strict audit, and install + test + uninstall.
+# Apple Silicon macOS and x86_64 Linux gate PRs; Intel macOS runs weekly and on demand.
 
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "43 2 * * 2" # Tuesdays, 02:43 UTC
 
 permissions:
   contents: read
@@ -19,13 +19,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15-intel, ubuntu-latest] # arm64 macOS, Intel macOS, x86_64 Linux
+        os: [macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &platform_steps
       - name: Check out tap
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           path: tap
+
+      - name: Test bump branch updates
+        if: runner.os == 'Linux'
+        run: |
+          bash tap/tests/update-bump-branch.sh
+          bash tap/tests/bump-pr-dedup.sh
 
       - name: Set up Homebrew
         # Pinned to a commit SHA, not @master: an unpinned ref is a moving target that can
@@ -41,6 +47,7 @@ jobs:
           dest="$(brew --repository)/Library/Taps/${owner}/homebrew-verus"
           mkdir -p "$(dirname "$dest")"
           ln -s "${GITHUB_WORKSPACE}/tap" "$dest"
+          brew trust --formula "${owner}/verus/verus"
           echo "name=${owner}/verus/verus" >> "$GITHUB_OUTPUT"
 
       - name: Style + strict online audit
@@ -59,11 +66,14 @@ jobs:
           brew test "${{ steps.tap.outputs.name }}"
           brew uninstall "${{ steps.tap.outputs.name }}"
 
+  test-intel:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15-intel
+    steps: *platform_steps
+
   ci-passed:
     # One stable check for branch protection to require, instead of naming each matrix leg
-    # (test (macos-14), test (macos-15-intel), ...); those names change whenever the matrix is
-    # edited, silently dropping the required check. This job needs the whole matrix and, via
-    # `if: always()`, runs even when a leg fails so it can turn that into a single red/green.
+    # (test (macos-latest), test (ubuntu-latest)); matrix names change when runners change.
     name: ci-passed
     if: ${{ always() }}
     needs: [test]
