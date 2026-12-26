@@ -61,14 +61,12 @@ class Verus < Formula
   end
 
   test do
-    # The right version landed and stayed addressable from libexec.
-    assert_equal version.to_s, (libexec/"version.txt").read.strip
+    metadata = JSON.parse((libexec/"version.json").read).fetch("verus")
+    assert_equal version.to_s, metadata.fetch("version")
 
-    # With no matching toolchain installed (the case on a clean CI runner), the relocated
-    # launcher finds its bundled metadata and reports which toolchain it needs. `|| true`
-    # keeps the assertion independent of the exact exit code, which on this path is passed
-    # through from rustup rather than chosen by verus.
+    # Both the version output and the missing-toolchain error name the required toolchain.
+    # Rustup can append an override note after the name in version.json.
     output = shell_output("#{bin}/verus --version 2>&1 || true")
-    assert_match "toolchain", output
+    assert_match metadata.fetch("toolchain").split.first, output
   end
 end
